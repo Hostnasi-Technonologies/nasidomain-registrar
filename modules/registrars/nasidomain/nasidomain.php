@@ -184,6 +184,39 @@ function nasidomain_buildNameservers(array $params): array
     return $ns;
 }
 
+/**
+ * Normalize nameservers into WHMCS ns1..ns5 field format.
+ */
+function nasidomain_formatNameserverFields(array $nameservers): array
+{
+    $result = [];
+
+    // Support both indexed arrays and associative keys like ns1, ns2 from API.
+    if (!empty($nameservers['ns1'])) {
+        for ($i = 1; $i <= 5; $i++) {
+            $key = 'ns' . $i;
+            if (!empty($nameservers[$key])) {
+                $result[$key] = $nameservers[$key];
+            }
+        }
+        return $result;
+    }
+
+    $index = 1;
+    foreach ($nameservers as $server) {
+        if ($index > 5) {
+            break;
+        }
+
+        if (!empty($server)) {
+            $result['ns' . $index] = $server;
+            $index++;
+        }
+    }
+
+    return $result;
+}
+
 // ─── Domain Operations ────────────────────────────────────────────────────────
 
 /**
@@ -311,12 +344,7 @@ function nasidomain_GetNameservers(array $params): array
     $response = nasidomain_call($params, 'info', ['domain' => $domain], 'GET');
 
     if (!empty($response['success']) && !empty($response['nameservers'])) {
-        $ns     = $response['nameservers'];
-        $result = [];
-        foreach ($ns as $i => $server) {
-            $result['ns' . ($i + 1)] = $server;
-        }
-        return $result;
+        return nasidomain_formatNameserverFields($response['nameservers']);
     }
 
     return ['error' => $response['error'] ?? 'Failed to retrieve nameservers'];
@@ -352,20 +380,16 @@ function nasidomain_GetDomainInformation(array $params): array
     $response = nasidomain_call($params, 'info', ['domain' => $domain], 'GET');
 
     if (!empty($response['success'])) {
-        $ns     = $response['nameservers'] ?? [];
-        $nsData = [];
-        foreach ($ns as $i => $server) {
-            $nsData['ns' . ($i + 1)] = $server;
-        }
+        $nsData = nasidomain_formatNameserverFields($response['nameservers'] ?? []);
 
-        return [
+        return array_merge([
             'success'                  => true,
             'expirydate'               => $response['expiry_date'] ?? '',
             'registrationdate'         => $response['registration_date'] ?? '',
             'status'                   => $response['status'] ?? '',
             'nameservers'              => $nsData,
             'transferlock'             => 0,
-        ];
+        ], $nsData);
     }
 
     return ['error' => $response['error'] ?? 'Failed to get domain information'];
